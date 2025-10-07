@@ -1,174 +1,100 @@
-# Phase‑Adaptive ML Trading System (ETH‑USD)
+# Trading System
 
-> **TL;DR** — Regime‑aware pipeline with deterministic phase labeling (bull / sideways / bear). **Production today:**
-> daily **bear‑regime XGBoost** on ETH‑USD with Optuna tuning and VectorBT backtests. **2024–2025 test:** Sharpe ≈ **1.95**,
-> Total Return ≈ **24.3%**, Max DD ≈ **20%**. **Deep models (TFT/ensembles)** are staged for **hourly data** where there is
-> sufficient sample size; on daily cadence they’re intentionally not deployed.
+An end-to-end ML pipeline for regime-aware cryptocurrency trading (ETH-USD): deterministic phase labeling (bull/sideways/bear), feature engineering (50+ indicators), XGBoost for bear regime, Optuna hyperparameter tuning, and VectorBT backtesting. Achieves Sharpe ~1.95, Total Return ~24% (2024–2025). Staged for deep learning with Temporal Fusion Transformer (TFT) on hourly data.
 
----
+![Python](https://img.shields.io/badge/Python-3.10+-blue)
+![XGBoost](https://img.shields.io/badge/XGBoost-2.0.3-green)
+![Optuna](https://img.shields.io/badge/Optuna-2.10.1-orange)
+![VectorBT](https://img.shields.io/badge/VectorBT-0.28.0-purple)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.2.0-yellow)
+![TFT](https://img.shields.io/badge/TemporalFusionTransformer-1.4.0-teal)
+![Hydra](https://img.shields.io/badge/Hydra-1.3-blue)
+![Pydantic](https://img.shields.io/badge/Pydantic-2.11-green)
+![Poetry](https://img.shields.io/badge/Poetry-1.5+-violet)
+[![Stars](https://img.shields.io/github/stars/NkvMax/trading-system)](https://github.com/NkvMax/trading-system/stargazers)
+[![Forks](https://img.shields.io/github/forks/NkvMax/trading-system)](https://github.com/NkvMax/trading-system/network/members)
+[![License](https://img.shields.io/github/license/NkvMax/trading-system)](https://github.com/NkvMax/trading-system/blob/main/LICENSE)
 
-## Why this project
+## Features
+- **Regime-Aware ML**: Deterministic phase labeling (bull/sideways/bear) using YAML-configured rules (slope, volatility, hysteresis). XGBoost model for bear regime (daily data), with TFT staged for hourly data.
+- **Feature Engineering**: 50+ technical indicators (MA, EMA, RSI, MACD, ATR, Bollinger Bands, ADX) via `ta` library.
+- **Tuning & Backtesting**: Optuna with time-aware walk-forward CV (60 trials), VectorBT with fees/slippage for realistic backtests.
+- **Engineering**: Reproducible CLI (`tsroot.cli`) with `typer`, `Makefile` for one-command pipeline (data → features → phases → ML → backtest), Poetry environments (`core`, `tft`), no look-ahead bias.
 
-Crypto behaves very differently across regimes; a single stationary model under‑performs. This repository focuses on:
+## Results
+- **Bear Regime (ETH-USD, 2024–2025 test)**: Sharpe Ratio ~1.95, Total Return ~24.29%, Max Drawdown ~20.17%, 5 trades.
+- **Baseline (Buy & Hold)**: Sharpe ~1.06, Total Return ~3.25%, Max Drawdown ~59.12%.
+- **Methodology**: 3-day horizon classification/regression, thresholded signals with volatility gating.
 
-* **Deterministic, forward‑secure phase labeling** (no look‑ahead) configurable per asset via YAML.
-* **Specialised ML per phase**, starting with **bear** where asymmetry (crashes) creates opportunity.
-* A **reproducible E2E pipeline**: raw data → features → phase labels → hyper‑parameter search → backtest.
+### Key Metrics
+| Metric          | Model Value | Buy & Hold |
+|-----------------|-------------|------------|
+| Sharpe Ratio    | 1.95        | 1.06       |
+| Total Return    | 24.29%      | 3.25%      |
+| Max Drawdown    | 20.17%      | 59.12%     |
+| Trades          | 5           | -          |
 
-Engineering-wise, the emphasis is on **data contracts**, **repeatability**, and **clear promotion criteria** for models.
+## Installation & Quick Start
+<details>
+<summary>Show Instructions</summary>
 
----
-
-## Current scope (Aug 2025)
-
-* **Assets:** `ETH-USD` only (configured). Unsupported assets are **refused** by the CLI with a list of allowed ones.
-* **Phases:** `bull`, `sideways`, `bear` (3 regimes).
-* **Production model:** **XGBoost** for the **bear** regime (daily data), tuned with time‑aware CV.
-* **Deep models (TFT / hybrids):** present in codebase but **gated** behind an **hourly‑data track** (see below).
-
----
-
-## Why hourly for deep learning (TFT)
-
-Deep sequence models (TFT/Transformers) need **data density** to learn long context and avoid overfitting:
-
-* **Daily data 2018→today**: \~2–3k rows total; after phase filtering and time‑based CV that’s **insufficient** per regime.
-* **Hourly data**: **\~50–60k** points for the same horizon, which supports longer sequences, richer covariates and stable
-  validation.
-* **Compute**: a practical training budget is **6–8 hours** on a single modern GPU (≥16 GB VRAM). On CPU or light GPUs,
-  reduce sequence length, model width, and/or search space.
-
-**Conclusion:** on **daily** cadence, tree‑based models remain the pragmatic choice. **TFT is planned for hourly**, with
-hardware‑appropriate knobs and early‑stopping rules.
-
----
-
-## Methodology (bear regime)
-
-* **Features:** 50+ technical indicators (MA/EMA, RSI, MACD, ATR, Bollinger, Donchian, ADX, etc.).
-* **Signal policy:** thresholded expected‑return with hysteresis; volatility gating; simple regime filter.
-* **Tuning:** Optuna with time‑aware CV and a robust objective (across splits).
-* **Backtesting:** VectorBT with fees & slippage; held‑out **test split 2024–2025**.
-
----
-
-## Results (ETH‑USD, Bear regime, 2024–2025)
-
-Representative run (best Optuna trial on held‑out test split):
-
-| Metric                  | Value        |
-| ----------------------- | ------------ |
-| **Sharpe (test)**       | **≈ 1.95**   |
-| **Total Return (test)** | **≈ 24.29%** |
-| **Max Drawdown (test)** | **≈ 20.17%** |
-| **Trades (test)**       | **5**        |
-
-**Baseline — Buy & Hold (same window):**
-
-| Metric       | Value    |
-| ------------ | -------- |
-| Total Return | ≈ 3.25%  |
-| Max Drawdown | ≈ 59.12% |
-| Sharpe       | ≈ 1.06   |
-
-> Results vary with CV splits, random seed, and fee/slippage assumptions. All artifacts (models, plots, predictions) are saved per run.
-
----
-
-## Phase logic (deterministic)
-
-```yaml
-# configs/ETH-USD.yaml (excerpt)
-base_window: 30          # min phase duration, days
-slope_period: 7          # price delta window
-thresholds:
-  bull:  +0.02           # ≥ +2% in 7d
-  bear:  -0.02           # ≤ -2% in 7d
-# "sideways" when |slope| < 0.02 and volatility below a fixed cutoff
-volatility_filter: 0.015 # >1.5% avg ATR -> classify separately
-```
-
-Rules are set **before training** (no look‑ahead) and reviewed per asset via YAML.
-
----
-
-## Engineering highlights
-
-* **Reproducible CLI & Makefile:** one‑command orchestration; positional asset guard; clear failure modes for unsupported assets.
-* **Time‑aware CV:** walk‑forward style splits; robust objective to reduce variance across folds.
-* **VectorBT accounting:** fees, slippage, and trade counts surfaced in the logs and tables.
-* **Isolation:** per‑package Poetry envs (`core`, `tft`) to keep binary compatibility stable.
-* **Artifacts:** models, predictions, plots versioned by run; easy to diff between trials.
-
----
-
-## Project structure
-
-```
-trading-system-root/
-├── src/
-│   ├── tsroot/                 # main package & CLI
-│   │   ├── cli.py              # orchestration (data → features → phases → ML)
-│   │   └── ...
-│   └── packages/
-│       ├── core/               # data & features utilities
-│       └── tft/                # TFT & hybrids (hourly track)
-├── configs/                    # per-asset YAMLs (ETH-USD configured)
-├── data/                       # raw/features/phases artifacts
-├── models/                     # saved models & metadata
-├── logs/                       # training & backtest logs
-├── Makefile                    # one-command orchestration
-└── README.md
-```
-
----
-
-## Installation
-
+1. Clone and install dependencies:
 ```bash
-# 1) Clone
 git clone https://github.com/NkvMax/trading-system.git
-cd trading-system-root
-
-# 2) Install Poetry
-pipx install poetry  # or: pip install --user poetry
-
-# 3) Create env & install deps
+cd trading-system
 poetry install
 ```
 
----
+2. Configure pipeline in `configs/ETH-USD.yaml` (phase rules: base_window, thresholds).
 
-## Quick start (ETH‑USD only)
-
+3. Run pipeline (bear regime, ETH-USD):
 ```bash
-# end-to-end: download → features → phase labels → train (bear)
-make all ETH-USD
-
-# or step-by-step
-poetry run python -m tsroot.cli build-dataset ETH-USD --start 2018-01-01
-poetry run python -m tsroot.cli make-features ETH-USD
-poetry run python -m tsroot.cli market-phases ETH-USD
-poetry run python -m tsroot.cli train-ml \
-  --asset ETH-USD --phase bear_weak_fixed \
-  --model xgb_model --task cls --horizon 3 \
-  --trials 60 --jobs 1 --splits 4
+# Download raw data (yfinance)
+make data
+# Generate 50+ indicators
+make features
+# Label bull/sideways/bear
+make phases
+# Train XGBoost with Optuna
+make train
+# Run VectorBT backtest
+make backtest
 ```
 
-If you pass an unsupported asset (e.g., `BTC-USD` without a config), the CLI **refuses** and prints the list of available assets.
+4. For TFT (hourly data, GPU ≥16GB VRAM):
+```bash
+# Use -E tft for deep learning (GPU)
+poetry install -E tft
+make tft_train
+```
 
----
+Artifacts saved in `data/`, `models/`, `logs/`. Plots (equity curves, predictions) in `logs/`.
+
+</details>
+
+## Methodology
+<details>
+<summary>Show Details</summary>
+
+- **Phase Logic**: YAML-defined rules (e.g., bull: ≥+2% slope in 7d, bear: ≤-2%, sideways: |slope|<0.02 + low volatility <0.015 ATR). Hysteresis prevents jitter. No look-ahead bias.
+- **ML Pipeline**: XGBoost for bear regime (daily data, 3-day horizon classification/regression). Optuna tuning (60 trials, walk-forward CV). TFT for hourly data (sequence modeling with covariates).
+- **Backtesting**: VectorBT with realistic fees/slippage, held-out test period (2024–2025). Thresholded signals with volatility gating.
+- **Scope**: ETH-USD only; extensible to other assets via configs.
+
+</details>
 
 ## Roadmap
+<details>
+<summary>Show Roadmap</summary>
 
-* Promote **hourly‑cadence TFT** once data/compute criteria are met (≥50k samples per asset; GPU ≥16 GB VRAM; ≤8h budget).
-* Expand to additional assets via per‑asset configs and Makefile guards.
-* Add reporting: per‑phase equity curves, turnover, cost attribution; drift checks and monitoring hooks.
+- Promote hourly TFT training (≥50k samples, GPU compute).
+- Expand to multiple assets via configs and Makefile guards.
+- Add reporting: per-phase equity curves, turnover analysis, drift monitoring.
 
----
+</details>
+
+## Contributing
+Pull requests welcome! 
 
 ## License
-
-MIT — see `LICENSE`.
-
-> © 2025 Nikolaev Maxim. Built with care; promotion gated by data & compute readiness.
+MIT
